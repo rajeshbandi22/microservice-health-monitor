@@ -1,21 +1,32 @@
 # Microservice Health Monitor
 
-A small, dependency-free Java CLI for checking HTTP endpoint availability. Useful for local development, smoke testing and CI checks, including Spring Boot Actuator health endpoints.
+A dependency-free Java HTTP endpoint monitor for local development, smoke tests, and lightweight diagnostics. It combines the original one-shot CLI with a continuous monitoring server, browser dashboard, JSON API and Prometheus-compatible metrics.
 
-## Requirements
+## Quick start
 
-JDK 17+ and a POSIX shell (macOS, Linux, or Git Bash/WSL on Windows).
-
-## Build and run
+Requirements: JDK 17 or later and a POSIX shell (macOS, Linux, WSL or Git Bash).
 
 ```sh
 sh build.sh
-java -jar build/health-monitor.jar --timeout-ms 3000 http://localhost:8080/actuator/health http://localhost:8081/health
+java -jar build/health-monitor.jar --timeout-ms 3000 http://localhost:8080/actuator/health
+java --add-modules jdk.httpserver -cp build/health-monitor.jar healthmonitor.MonitorServer examples/targets.conf 8088 15
 ```
 
-Targets are checked sequentially. The program prints the argument position, status, time to response headers in milliseconds and any error type. Only 2xx responses count as healthy. Redirects are not followed. Response bodies are not inspected, so this does not validate application-specific health JSON. URLs are not printed to avoid exposing query parameters. Do not pass credentials or secrets in command-line arguments. Only check endpoints you are authorized to access.
+Open http://127.0.0.1:8088 to view the dashboard. Configure targets that you own or are authorized to monitor. Example endpoints require a service running locally.
 
-Exit codes: 0 all healthy; 1 any target failed; 2 usage error; 130 interrupted. The default timeout is 3000 ms per request.
+## Configuration and behavior
+
+Each non-comment line contains NAME LIMIT_MS URL separated by whitespace. Names must be unique and use letters, numbers, underscores or hyphens. Up to 100 targets are supported. Checks run in a pool of eight workers, with a three-second request timeout and a configurable delay after each cycle (1–3600 seconds). HTTP 2xx responses are healthy; redirects are not followed; response bodies are not inspected. Latency measures response-header time. Two consecutive failed or slow checks open an incident; the next timely healthy check clears the alert. All counters are in memory and reset on restart.
+
+The original CLI exits 0 if all checks are healthy, 1 for any failure, 2 for invalid usage, or 130 on interruption.
+
+| Route | Purpose |
+|---|---|
+| / | Live dashboard (five-second refresh) |
+| /api/status | JSON status and counters |
+| /metrics | Prometheus text exposition |
+
+Prometheus can scrape the monitor at 127.0.0.1:8088/metrics if it runs on the same host/network namespace. The monitor does not install Prometheus or Grafana.
 
 ## Tests
 
@@ -23,14 +34,16 @@ Exit codes: 0 all healthy; 1 any target failed; 2 usage error; 130 interrupted. 
 sh test.sh
 ```
 
-Tests use an in-process loopback HTTP server and check success, failures, redirects, malformed URLs, timeouts, CLI exit codes and output redaction. No external services are required.
+Tests cover HTTP success, failure, redirect, timeout, redaction, CLI exit codes, configuration, incident transitions, metrics and dashboard/API HTTP routes. GitHub Actions runs the suite on pushes and pull requests.
 
-## Project status
+## Security and limitations
 
-Early prototype developed with AI assistance. No adoption or download metrics have been established. This is a point-in-time HTTP checker, not a production monitoring system, and does not yet integrate with OpenTelemetry or Datadog.
+The server binds to loopback only, has no authentication and is intended for local use. Do not expose it to the public internet. Only use trusted local configuration files; do not include secrets in endpoint URLs or labels. Endpoint URLs are omitted from dashboard and metrics output. There is no persistent history, notification delivery, distributed tracing or application-specific response validation. This is an early prototype, not a replacement for production monitoring.
 
-Possible future improvements: structured JSON output, parallel checks, configuration files and optional metrics export. Contributions and issue reports are welcome.
+## Development
 
-## License
+The initial implementation and expansion were developed with AI assistance. There are no established adoption or download metrics. See CONTRIBUTING.md for development guidance and SECURITY.md for vulnerability reporting.
 
-MIT (see LICENSE).
+Potential future work: persistent history, configurable retry policies, OpenTelemetry integration, and deployment examples.
+
+MIT license; see LICENSE.
